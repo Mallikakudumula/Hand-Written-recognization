@@ -1,20 +1,23 @@
+
 import streamlit as st
 import easyocr
 from PIL import Image
 import numpy as np
 from textblob import TextBlob
 
-# -----------------------------
-# Load EasyOCR
-# -----------------------------
+st.set_page_config(
+    page_title="Handwritten Text Recognition",
+    page_icon="✍️"
+)
+
 @st.cache_resource
 def load_ocr():
-    reader = easyocr.Reader(['en'])
-    return reader
+    return easyocr.Reader(["en"], gpu=False)
 
 reader = load_ocr()
 
-st.title("Handwritten Digit Recognition")
+st.title("Handwritten Text Recognition")
+st.caption("Upload an image with handwritten or printed text. Powered by EasyOCR.")
 
 uploaded_file = st.file_uploader(
     "Upload Image",
@@ -22,23 +25,23 @@ uploaded_file = st.file_uploader(
 )
 
 if uploaded_file is not None:
+    image = Image.open(uploaded_file).convert("RGB")
+    st.image(image, caption="Uploaded Image", use_container_width=True)
 
-    image = Image.open(uploaded_file)
-    image_np = np.array(image)
+    with st.spinner("Reading text..."):
+        results = reader.readtext(np.array(image))
 
-    st.image(image, caption="Uploaded Image", use_column_width=True)
+    if not results:
+        st.warning("No text detected. Try a clearer, higher-contrast image.")
+    else:
+        raw_text = " ".join(text for _, text, _ in results).strip()
 
-    # OCR
-    results = reader.readtext(image_np)
+        st.subheader("Raw Output")
+        st.write(raw_text)
 
-    raw_text = ""
-    for (_, text, prob) in results:
-        raw_text += text + " "
+        st.subheader("Corrected Output")
+        st.write(str(TextBlob(raw_text).correct()))
 
-    st.subheader("Raw Output:")
-    st.write(raw_text)
-    if raw_text.strip() != "":
-        corrected_text = str(TextBlob(raw_text).correct())
-
-        st.subheader("Corrected Output:")
-        st.write(corrected_text)
+        with st.expander("Confidence per detected word/line"):
+            for _, text, prob in results:
+                st.write(f"{text} — {prob:.0%}")
